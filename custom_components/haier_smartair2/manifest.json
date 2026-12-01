@@ -1,8 +1,10 @@
 {
   "domain": "haier_smartair2",
   "name": "Haier SmartAir2",
-  "version": "0.1.4",
-  "codeowners": ["@bwitosze"],
+  "version": "0.1.5",
+  "codeowners": [
+    "@bwitosze"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/bwitosze/haier-smartair2-cloud-for-homeassistant",
   "issue_tracker": "https://github.com/bwitosze/haier-smartair2-cloud-for-homeassistant/issues",
