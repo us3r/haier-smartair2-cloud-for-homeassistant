@@ -160,7 +160,7 @@ class HaierClimate(CoordinatorEntity[HaierCoordinator], ClimateEntity):
     async def async_set_temperature(self, **kwargs) -> None:
         temp = kwargs.get(ATTR_TEMPERATURE)
         if temp is not None:
-            await self.coordinator.async_apply(target_temp=float(temp), power=True)
+            await self.coordinator.async_apply(target_temp=float(temp))
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         if hvac_mode == HVACMode.OFF:
@@ -171,15 +171,13 @@ class HaierClimate(CoordinatorEntity[HaierCoordinator], ClimateEntity):
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
         if fan_mode == "quiet":
-            await self.coordinator.async_apply(quiet=True, turbo=False, power=True)
+            await self.coordinator.async_apply(quiet=True, turbo=False)
         elif fan_mode == "turbo":
-            await self.coordinator.async_apply(turbo=True, quiet=False, power=True)
+            await self.coordinator.async_apply(turbo=True, quiet=False)
         else:
             fan = HA_TO_FAN.get(fan_mode)
             if fan is not None:
-                await self.coordinator.async_apply(
-                    fan=fan, quiet=False, turbo=False, power=True
-                )
+                await self.coordinator.async_apply(fan=fan, quiet=False, turbo=False)
 
     async def async_turn_on(self) -> None:
         await self.coordinator.async_apply(power=True)
