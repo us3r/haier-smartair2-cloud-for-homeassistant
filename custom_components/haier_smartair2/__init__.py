@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass, field
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 
@@ -17,6 +18,11 @@ from .const import (
     CONF_PASSWORD,
     CONF_REGION,
     CONF_USERNAME,
+    CONF_USS_DEVICE_ID,
+    CONF_USS_HOST,
+    CONF_USS_KEY,
+    CONF_USS_KEY_VERSION,
+    CONF_USS_NAME,
     DEFAULT_REGION,
     PLATFORMS,
     REGIONS,
@@ -24,8 +30,12 @@ from .const import (
 )
 from .coordinator import HaierCoordinator
 from .local import HaierLocalClient
+from .uss_coordinator import USSCoordinator
+from .uss_status import async_preload
 
 _LOGGER = logging.getLogger(__name__)
+
+USS_PLATFORMS = [Platform.BINARY_SENSOR, Platform.CLIMATE, Platform.SENSOR]
 
 
 @dataclass
@@ -33,6 +43,7 @@ class HaierData:
     """Runtime data for a config entry."""
 
     cloud: HaierCloudClient | None = None
+    uss: USSCoordinator | None = None
     local_clients: list[HaierLocalClient] = field(default_factory=list)
     coordinators: list[HaierCoordinator] = field(default_factory=list)
 
@@ -62,6 +73,22 @@ async def _async_update_listener(hass: HomeAssistant, entry: HaierConfigEntry) -
 
 async def async_setup_entry(hass: HomeAssistant, entry: HaierConfigEntry) -> bool:
     """Set up Haier SmartAir2 from a config entry."""
+    if CONF_USS_HOST in entry.data:
+        config = entry.data
+        coordinator = USSCoordinator(
+            hass, config[CONF_USS_HOST], config[CONF_USS_DEVICE_ID],
+            config[CONF_USS_NAME], config[CONF_USS_KEY], config.get(CONF_USS_KEY_VERSION),
+        )
+        await async_preload(hass)
+        await coordinator.async_config_entry_first_refresh()
+        if config.get(CONF_USS_KEY_VERSION) is None and coordinator.data.key_version is not None:
+            hass.config_entries.async_update_entry(
+                entry, data={**config, CONF_USS_KEY_VERSION: coordinator.data.key_version}
+            )
+        entry.runtime_data = HaierData(uss=coordinator)
+        await hass.config_entries.async_forward_entry_setups(entry, USS_PLATFORMS)
+        return True
+
     conf = {**entry.data, **entry.options}  # options override initial data
     region = conf.get(CONF_REGION, DEFAULT_REGION)
     gateway = REGIONS.get(region, REGIONS[DEFAULT_REGION])
@@ -135,7 +162,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: HaierConfigEntry) -> boo
 
 async def async_unload_entry(hass: HomeAssistant, entry: HaierConfigEntry) -> bool:
     """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    platforms = USS_PLATFORMS if entry.runtime_data.uss else PLATFORMS
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, platforms)
     if unload_ok:
         data = entry.runtime_data
         if data.cloud:

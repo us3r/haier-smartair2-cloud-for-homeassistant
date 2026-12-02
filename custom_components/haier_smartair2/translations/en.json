@@ -1,7 +1,7 @@
 {
   "config": {
     "step": {
-      "user": {
+      "account": {
         "title": "Haier SmartAir2",
         "description": "Log in with your SmartAir2 (Haier) account. Optionally map devices to a local IP for direct control (format: MAC:IP, comma-separated).",
         "data": {
@@ -10,14 +10,41 @@
           "region": "Region",
           "local_ips": "Local devices (MAC:IP, optional)"
         }
+      },
+      "user": {
+        "menu_options": {
+          "account": "SmartAir2 account",
+          "uss": "Encrypted LAN status (USS)"
+        }
+      },
+      "uss": {
+        "data": {
+          "uss_name": "Name",
+          "uss_host": "IP address",
+          "uss_device_id": "Device ID",
+          "uss_key": "Local key",
+          "uss_key_version": "Key version"
+        }
+      },
+      "reauth_confirm": {
+        "title": "New local key for {name}",
+        "description": "The air conditioner reports a newer local key than the one saved. Enter the new key (and its version, if known); the status is read once to check it.",
+        "data": {
+          "uss_key": "Local key",
+          "uss_key_version": "Key version"
+        }
       }
     },
     "error": {
       "invalid_auth": "Invalid e-mail or password",
-      "cannot_connect": "Cannot connect to the Haier cloud"
+      "cannot_connect": "Cannot connect to the Haier cloud",
+      "invalid_uss": "Check the IP address, device ID and key format.",
+      "cannot_read_uss": "Could not read USS status."
     },
     "abort": {
-      "already_configured": "This account is already configured"
+      "already_configured": "This account is already configured",
+      "reauth_successful": "Key updated.",
+      "reauth_not_supported": "Re-authentication is only needed for encrypted LAN entries."
     }
   },
   "selector": {
@@ -33,6 +60,22 @@
     "sensor": {
       "room_temperature": {
         "name": "Room temperature"
+      },
+      "uss_room_temperature": {
+        "name": "Room temperature"
+      },
+      "uss_target_temperature": {
+        "name": "Target temperature"
+      }
+    },
+    "binary_sensor": {
+      "uss_power": {
+        "name": "Power"
+      }
+    },
+    "climate": {
+      "uss_climate": {
+        "name": "LAN"
       }
     }
   },
@@ -46,6 +89,26 @@
           "local_ips": "Local devices (MAC:IP)"
         }
       }
+    },
+    "abort": {
+      "uss_no_options": "This USS entry has no additional options."
+    }
+  },
+  "exceptions": {
+    "uss_key_rotated": {
+      "message": "The air conditioner uses a newer local key. Enter the new key to restore the status."
+    },
+    "uss_no_control": {
+      "message": "This air conditioner's encrypted LAN report does not support control."
+    },
+    "uss_command_failed": {
+      "message": "The air conditioner did not accept the LAN command: {error}"
+    },
+    "uss_not_confirmed": {
+      "message": "The air conditioner did not confirm the requested settings."
+    },
+    "uss_temperature_range": {
+      "message": "Target temperature must be between {min} and {max} °C."
     }
   }
 }

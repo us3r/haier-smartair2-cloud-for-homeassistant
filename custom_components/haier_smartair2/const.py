@@ -79,3 +79,9 @@ TEMP_STEP = 1.0
 SCAN_INTERVAL_SECONDS = 30
 # refresh the cloud access token proactively (TGT tickets are short-lived)
 TOKEN_REFRESH_SECONDS = 30 * 60
+
+CONF_USS_HOST = "uss_host"
+CONF_USS_DEVICE_ID = "uss_device_id"
+CONF_USS_KEY = "uss_key"
+CONF_USS_KEY_VERSION = "uss_key_version"
+CONF_USS_NAME = "uss_name"

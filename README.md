@@ -8,8 +8,9 @@ picked per device for whatever works.
 > **Why this exists:** newer Haier units use the *hOn* app (well supported by
 > [Andre0512/hon](https://github.com/Andre0512/hon)). Older units use *SmartAir2*,
 > which hOn can't talk to. Their Wi-Fi dongles come in two flavours: some speak a
-> plaintext protocol on the LAN, others encrypt it and only the cloud can reach
-> them. This integration handles both.
+> plaintext protocol on the LAN, while others use encrypted USS. The integration
+> supports SmartAir2 cloud control, plaintext LAN control and, on this branch,
+> encrypted LAN status and compact12 controls over USS.
 
 ## Features
 
@@ -37,6 +38,53 @@ frame dump — the byte layout can then be calibrated for more models.
 On V3 the mode and the fan speed share one status byte (high and low nibble of
 `byte[2]`), and quiet is a flag in `byte[5]`. Enabling quiet makes the unit reset
 the speed to auto on its own, so quiet and a fixed speed are mutually exclusive.
+
+## Encrypted LAN support (in development)
+
+A read-only prototype verified encrypted USS on a European SmartAir2 module
+running firmware `R_1.0.00/e_2.5.14` with its original Wi-Fi module. Discovery
+reported `UHOME_OVERSEAS_AC`, and the module accepted the USS v2 handshake on
+TCP `56800`.
+
+The prototype obtained the per-device key through the authenticated SmartAir2
+MQTT gateway. Using the saved key, it decoded power state, room temperature,
+and target temperature over the LAN after Internet access was blocked for the
+module. That read required no cloud login.
+
+On this development branch, add **Haier SmartAir2** in Home Assistant and choose
+**Encrypted LAN status (USS)**. Enter the module IP, device ID, owner key, and
+optionally the key version. Setup verifies a local status read. The separate USS
+entry reports power, room temperature, and target temperature as sensors.
+Modules with a recognized `compact12` report also get a climate entity for
+power, target temperature, HVAC mode, fan speed and vertical swing. This
+control path is experimental. It preserves the other settings from a current
+report, then reads the device again to confirm the requested changes.
+
+### Hardware verification
+
+On the European `R_1.0.00/e_2.5.14` module, the branch's USS client changed
+the setpoint from 24 °C to 25 °C over LAN with Internet access blocked for
+the module. A separate status read confirmed 25 °C and that the unit was off.
+The client then restored 24 °C and verified that the unit was still off.
+The write and readback used the saved key without contacting SmartAir2.
+
+Power commands, other controls, and the Home Assistant UI still need live
+testing. Recovery after a power cycle with the module's Internet access
+blocked also remains unverified.
+
+### Key storage and account setup
+
+Home Assistant stores the key with the config entry, so treat backups and
+configuration storage as sensitive. The entry uses LAN only.
+
+The **SmartAir2 account** setup continues to provide cloud and plaintext
+control. Use an existing credential provisioning tool to obtain the per-device
+key.
+
+The vendored MIT-licensed USS library comes from
+[enapt/haismart-local at 6e15b9c](https://github.com/enapt/haismart-local/tree/6e15b9c866de659661597dc1c0d8dbd74729b84b).
+Local changes to the vendored copy are listed in
+[`custom_components/haier_smartair2/_vendor/PATCHES.md`](custom_components/haier_smartair2/_vendor/PATCHES.md).
 
 ## Installation
 

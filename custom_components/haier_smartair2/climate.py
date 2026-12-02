@@ -32,6 +32,7 @@ from .const import (
     TEMP_STEP,
 )
 from .coordinator import HaierCoordinator
+from .uss_climate import HaierUSSClimate
 
 MODE_TO_HVAC = {
     MODE_AUTO: HVACMode.AUTO,
@@ -55,6 +56,10 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: HaierConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Set up climate entities."""
+    if coordinator := entry.runtime_data.uss:
+        if coordinator.data.supports_control:
+            async_add_entities([HaierUSSClimate(coordinator)])
+        return
     async_add_entities(
         HaierClimate(coord) for coord in entry.runtime_data.coordinators
     )

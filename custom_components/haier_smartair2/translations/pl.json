@@ -1,7 +1,7 @@
 {
   "config": {
     "step": {
-      "user": {
+      "account": {
         "title": "Haier SmartAir2",
         "description": "Zaloguj się kontem SmartAir2 (Haier). Opcjonalnie przypisz urządzenia do lokalnego IP dla sterowania bezpośredniego (format: MAC:IP, po przecinku).",
         "data": {
@@ -10,14 +10,41 @@
           "region": "Region",
           "local_ips": "Urządzenia lokalne (MAC:IP, opcjonalnie)"
         }
+      },
+      "user": {
+        "menu_options": {
+          "account": "Konto SmartAir2",
+          "uss": "Szyfrowany odczyt lokalny (USS)"
+        }
+      },
+      "uss": {
+        "data": {
+          "uss_name": "Nazwa",
+          "uss_host": "Adres IP",
+          "uss_device_id": "ID urządzenia",
+          "uss_key": "Klucz lokalny",
+          "uss_key_version": "Wersja klucza"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Nowy klucz lokalny: {name}",
+        "description": "Klimatyzator zgłasza nowszy klucz lokalny niż zapisany. Podaj nowy klucz (i jego wersję, jeśli ją znasz); stan zostanie raz odczytany, żeby go sprawdzić.",
+        "data": {
+          "uss_key": "Klucz lokalny",
+          "uss_key_version": "Wersja klucza"
+        }
       }
     },
     "error": {
       "invalid_auth": "Błędny e-mail lub hasło",
-      "cannot_connect": "Nie można połączyć z chmurą Haier"
+      "cannot_connect": "Nie można połączyć z chmurą Haier",
+      "invalid_uss": "Sprawdź adres IP, ID urządzenia i format klucza.",
+      "cannot_read_uss": "Nie udało się odczytać stanu USS."
     },
     "abort": {
-      "already_configured": "To konto jest już skonfigurowane"
+      "already_configured": "To konto jest już skonfigurowane",
+      "reauth_successful": "Klucz zaktualizowany.",
+      "reauth_not_supported": "Ponowne podanie danych dotyczy tylko wpisów szyfrowanego LAN."
     }
   },
   "selector": {
@@ -33,6 +60,22 @@
     "sensor": {
       "room_temperature": {
         "name": "Temperatura pokojowa"
+      },
+      "uss_room_temperature": {
+        "name": "Temperatura w pomieszczeniu"
+      },
+      "uss_target_temperature": {
+        "name": "Temperatura zadana"
+      }
+    },
+    "binary_sensor": {
+      "uss_power": {
+        "name": "Zasilanie"
+      }
+    },
+    "climate": {
+      "uss_climate": {
+        "name": "LAN"
       }
     }
   },
@@ -46,6 +89,26 @@
           "local_ips": "Urządzenia lokalne (MAC:IP)"
         }
       }
+    },
+    "abort": {
+      "uss_no_options": "Wpis USS nie ma dodatkowych opcji."
+    }
+  },
+  "exceptions": {
+    "uss_key_rotated": {
+      "message": "Klimatyzator używa nowszego klucza lokalnego. Podaj nowy klucz, żeby przywrócić odczyt stanu."
+    },
+    "uss_no_control": {
+      "message": "Raport szyfrowanego LAN tego klimatyzatora nie pozwala na sterowanie."
+    },
+    "uss_command_failed": {
+      "message": "Klimatyzator nie przyjął polecenia przez LAN: {error}"
+    },
+    "uss_not_confirmed": {
+      "message": "Klimatyzator nie potwierdził zmiany ustawień."
+    },
+    "uss_temperature_range": {
+      "message": "Temperatura musi być w zakresie {min}–{max} °C."
     }
   }
 }

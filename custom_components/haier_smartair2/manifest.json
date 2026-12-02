@@ -1,7 +1,7 @@
 {
   "domain": "haier_smartair2",
   "name": "Haier SmartAir2",
-  "version": "0.1.7",
+  "version": "0.2.0b1",
   "codeowners": [
     "@bwitosze"
   ],
