@@ -94,9 +94,19 @@ Local changes to the vendored copy are listed in
 
 ### HACS (recommended)
 
-1. HACS → three-dot menu → **Custom repositories**
-2. Add `https://github.com/bwitosze/haier-smartair2-cloud-for-homeassistant`, category **Integration**
+1. HACS, three-dot menu, **Custom repositories**
+2. Add `https://github.com/us3r/haier-smartair2-cloud-for-homeassistant`, category **Integration**.
+   This fork is the one with the encrypted LAN (USS) mode; the upstream repository does not have it.
 3. Install **Haier SmartAir2**, then restart Home Assistant
+
+The encrypted LAN mode is in beta: it ships only in the
+[v0.2.0-beta2](https://github.com/us3r/haier-smartair2-cloud-for-homeassistant/releases/tag/v0.2.0-beta2)
+pre-release. To get it, choose that version in the HACS download dialog (pre-releases must be
+shown for this repository). Stable releases (0.1.x) contain the cloud mode and the plaintext LAN mode only.
+
+Tested so far on one module with firmware `e_2.5.14`. If you try it on another module, please
+[open an issue](https://github.com/us3r/haier-smartair2-cloud-for-homeassistant/issues) with the
+module firmware version and whether the status read and a setpoint change worked.
 
 ### Manual
 
