@@ -151,8 +151,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: HaierConfigEntry) -> boo
             raise ConfigEntryNotReady(f"Haier cloud connect failed: {err}") from err
 
     # first refresh (best-effort; entities go unavailable if a device is silent)
+    # (a silent device must not keep the whole account entry from loading)
     for coord in data.coordinators:
-        await coord.async_config_entry_first_refresh()
+        await coord.async_refresh()
 
     entry.runtime_data = data
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))

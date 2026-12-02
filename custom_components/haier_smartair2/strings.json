@@ -75,6 +75,22 @@
       "uss_wan_unsure": {
         "title": "Local USS setup",
         "description": "LAN status works. You can decide later. If you block Internet access for the module, keep TCP port 56800 reachable from Home Assistant."
+      },
+      "reconfigure": {
+        "title": "Change encrypted LAN settings",
+        "menu_options": {
+          "reconfigure_manual": "Change the IP address or enter a key",
+          "uss_account": "Get the key from a SmartAir2 account"
+        }
+      },
+      "reconfigure_manual": {
+        "title": "Change settings: {name}",
+        "description": "Change the module's IP address and/or enter a new local key. Leave the key empty to keep the stored one. The status is read once to verify the settings.",
+        "data": {
+          "uss_host": "IP address",
+          "uss_key": "Local key",
+          "uss_key_version": "Key version"
+        }
       }
     },
     "error": {
@@ -89,7 +105,9 @@
     "abort": {
       "already_configured": "This account is already configured",
       "reauth_successful": "Key updated.",
-      "reauth_not_supported": "Re-authentication is only needed for encrypted LAN entries."
+      "reauth_not_supported": "Re-authentication is only needed for encrypted LAN entries.",
+      "reconfigure_successful": "Settings updated.",
+      "reconfigure_not_supported": "Only encrypted LAN entries can be reconfigured."
     }
   },
   "selector": {

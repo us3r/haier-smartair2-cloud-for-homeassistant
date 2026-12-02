@@ -7,7 +7,7 @@ import logging
 from datetime import timedelta
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .codec import Codec, HaierState
 from .const import SCAN_INTERVAL_SECONDS
@@ -64,7 +64,11 @@ class HaierCoordinator(DataUpdateCoordinator[HaierState]):
             state = self._decode_latest()
             if state is not None:
                 return state
-        return self.data or HaierState()
+        if self.data is not None:
+            return self.data
+        # nothing from the device yet (e.g. it cannot reach the cloud): report the entities as
+        # unavailable rather than inventing a state with power and mode unknown
+        raise UpdateFailed(f"No status received from {self.devid}")
 
     async def async_apply(self, **changes) -> None:
         """Send a control command (read-modify-write) and refresh."""

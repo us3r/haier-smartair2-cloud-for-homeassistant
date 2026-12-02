@@ -75,6 +75,22 @@
       "uss_wan_unsure": {
         "title": "Konfiguracja lokalnego USS",
         "description": "Odczyt po LAN działa. Możesz zdecydować później. Jeśli zablokujesz Internet modułowi, pozostaw Home Assistant dostęp do jego portu TCP 56800."
+      },
+      "reconfigure": {
+        "title": "Zmiana ustawień szyfrowanego LAN",
+        "menu_options": {
+          "reconfigure_manual": "Zmień adres IP lub wpisz klucz",
+          "uss_account": "Pobierz klucz z konta SmartAir2"
+        }
+      },
+      "reconfigure_manual": {
+        "title": "Zmiana ustawień: {name}",
+        "description": "Zmień adres IP modułu i/lub wpisz nowy klucz lokalny. Zostaw klucz pusty, żeby zachować zapisany. Stan zostanie raz odczytany, żeby sprawdzić ustawienia.",
+        "data": {
+          "uss_host": "Adres IP",
+          "uss_key": "Klucz lokalny",
+          "uss_key_version": "Wersja klucza"
+        }
       }
     },
     "error": {
@@ -89,7 +105,9 @@
     "abort": {
       "already_configured": "To konto jest już skonfigurowane",
       "reauth_successful": "Klucz zaktualizowany.",
-      "reauth_not_supported": "Ponowne podanie danych dotyczy tylko wpisów szyfrowanego LAN."
+      "reauth_not_supported": "Ponowne podanie danych dotyczy tylko wpisów szyfrowanego LAN.",
+      "reconfigure_successful": "Ustawienia zmienione.",
+      "reconfigure_not_supported": "Zmiana ustawień dotyczy tylko wpisów szyfrowanego LAN."
     }
   },
   "selector": {

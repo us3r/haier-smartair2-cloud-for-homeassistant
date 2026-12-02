@@ -81,7 +81,8 @@ configuration storage as sensitive. The entry uses LAN only.
 
 The **SmartAir2 account** setup continues to provide cloud and plaintext
 control. When the module rotates its local key, the USS entry offers the same
-two key options again. Account credentials and the temporary token used in the
+two key options again. **Reconfigure** on the USS entry changes the module's IP
+address or key the same two ways (an empty key keeps the stored one). Account credentials and the temporary token used in the
 USS flow are kept in memory during the flow and are not saved to the entry.
 
 The vendored MIT-licensed USS library comes from

@@ -191,7 +191,15 @@ class HaierCloudClient:
 
     async def async_get_local_key(self, device_id: str) -> tuple[str, int]:
         """Get an owner-authorized device key in a short-lived gateway session."""
-        token = self._token or await self.async_login()
+        if self._token:
+            try:
+                return await self._hass.async_add_executor_job(
+                    self._get_local_key_blocking, device_id, self._token
+                )
+            except RuntimeError:
+                # the cached token may have expired while the form was open: log in once more
+                self._token = None
+        token = await self.async_login()
         return await self._hass.async_add_executor_job(
             self._get_local_key_blocking, device_id, token
         )

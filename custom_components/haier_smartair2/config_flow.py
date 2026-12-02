@@ -17,6 +17,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
     SOURCE_REAUTH,
+    SOURCE_RECONFIGURE,
 )
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
@@ -185,14 +186,16 @@ class HaierConfigFlow(ConfigFlow, domain=DOMAIN):
                         device_id := _normalize_device_id(str(device.get("id") or "")),
                     )
                 }
-                if self.source == SOURCE_REAUTH:
-                    config = self._get_reauth_entry().data
+                if self._existing_uss_entry() is not None:
+                    config = self._existing_uss_entry().data
                     device_id = config[CONF_USS_DEVICE_ID]
                     if device_id not in owners_devices:
                         errors["base"] = "uss_device_not_in_account"
                     else:
                         try:
                             key, version = await cloud.async_get_local_key(device_id)
+                        except CloudAuthError:
+                            errors["base"] = "invalid_auth"
                         except (ClientError, OSError, RuntimeError, ValueError):
                             errors["base"] = "cannot_get_uss_key"
                         else:
@@ -234,6 +237,8 @@ class HaierConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured()
                 try:
                     key, version = await self._uss_cloud.async_get_local_key(device_id)
+                except CloudAuthError:
+                    errors["base"] = "invalid_auth"
                 except (ClientError, OSError, RuntimeError, ValueError):
                     errors["base"] = "cannot_get_uss_key"
                 else:
@@ -280,8 +285,71 @@ class HaierConfigFlow(ConfigFlow, domain=DOMAIN):
         key_data = {CONF_USS_KEY: key, CONF_USS_KEY_VERSION: status.key_version}
         if self.source == SOURCE_REAUTH:
             return self.async_update_reload_and_abort(self._get_reauth_entry(), data_updates=key_data)
-        self._uss_pending = {**config, **key_data}
-        return await self._async_uss_guidance(config[CONF_USS_WAN])
+        if self.source == SOURCE_RECONFIGURE:
+            return self.async_update_reload_and_abort(
+                self._get_reconfigure_entry(),
+                data_updates={CONF_USS_HOST: config[CONF_USS_HOST], **key_data},
+            )
+        # the Internet-access answer only selects the guidance text; it is not stored
+        self._uss_pending = {
+            **{k: v for k, v in config.items() if k != CONF_USS_WAN}, **key_data
+        }
+        return await self._async_uss_guidance(config.get(CONF_USS_WAN, "unsure"))
+
+    def _existing_uss_entry(self) -> ConfigEntry | None:
+        """The entry being repaired (new key) or reconfigured, if any."""
+        if self.source == SOURCE_REAUTH:
+            return self._get_reauth_entry()
+        if self.source == SOURCE_RECONFIGURE:
+            return self._get_reconfigure_entry()
+        return None
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the module address or key of an encrypted-LAN entry."""
+        if CONF_USS_HOST not in self._get_reconfigure_entry().data:
+            return self.async_abort(reason="reconfigure_not_supported")
+        return self.async_show_menu(
+            step_id="reconfigure", menu_options=["reconfigure_manual", "uss_account"]
+        )
+
+    async def async_step_reconfigure_manual(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """New IP address and/or key; an empty key keeps the stored one."""
+        entry = self._get_reconfigure_entry()
+        errors = {}
+        if user_input is not None:
+            key = (user_input.get(CONF_USS_KEY) or "").strip() or entry.data[CONF_USS_KEY]
+            version = user_input.get(CONF_USS_KEY_VERSION)
+            if version is None and key == entry.data[CONF_USS_KEY]:
+                version = entry.data.get(CONF_USS_KEY_VERSION)
+            try:
+                host = str(ipaddress.ip_address(user_input[CONF_USS_HOST].strip()))
+                if not re.fullmatch(r"[0-9a-fA-F]{32}", key):
+                    raise ValueError
+            except ValueError:
+                errors["base"] = "invalid_uss"
+            else:
+                try:
+                    return await self._async_finish_uss(
+                        {**entry.data, CONF_USS_HOST: host}, key, version
+                    )
+                except (OSError, RuntimeError, ValueError):
+                    errors["base"] = "cannot_read_uss"
+        return self.async_show_form(
+            step_id="reconfigure_manual",
+            data_schema=vol.Schema({
+                vol.Required(CONF_USS_HOST, default=entry.data[CONF_USS_HOST]): str,
+                vol.Optional(CONF_USS_KEY): _password_selector(),
+                vol.Optional(CONF_USS_KEY_VERSION): vol.All(
+                    vol.Coerce(int), vol.Range(min=1, max=2**32 - 1)
+                ),
+            }),
+            errors=errors,
+            description_placeholders={"name": entry.title},
+        )
 
     async def _async_uss_guidance(
         self, access: str, user_input: dict[str, Any] | None = None
