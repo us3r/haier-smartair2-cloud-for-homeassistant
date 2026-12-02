@@ -9,12 +9,14 @@ from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
+from aiohttp import ClientError
 
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
+    SOURCE_REAUTH,
 )
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
@@ -38,6 +40,7 @@ from .const import (
     CONF_USS_KEY,
     CONF_USS_KEY_VERSION,
     CONF_USS_NAME,
+    CONF_USS_WAN,
     DEFAULT_REGION,
     DOMAIN,
     REGIONS,
@@ -49,10 +52,41 @@ from .uss_status import async_preload, async_read_uss_status
 _LOGGER = logging.getLogger(__name__)
 
 
+def _normalize_device_id(value: str) -> str:
+    return value.replace(":", "").replace("-", "").strip().upper()
+
+
+def _password_selector() -> TextSelector:
+    return TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
+
+def _uss_device_fields() -> dict:
+    return {
+        vol.Required(CONF_USS_NAME, default="Haier SmartAir2 USS"): str,
+        vol.Required(CONF_USS_HOST): str,
+        vol.Required(CONF_USS_WAN, default="unsure"): SelectSelector(SelectSelectorConfig(
+            options=["blocked", "allowed", "unsure"],
+            mode=SelectSelectorMode.DROPDOWN,
+            translation_key="uss_wan",
+        )),
+    }
+
+
+def _uss_key_fields() -> dict:
+    return {
+        vol.Required(CONF_USS_KEY): _password_selector(),
+        vol.Optional(CONF_USS_KEY_VERSION): vol.All(vol.Coerce(int), vol.Range(min=1, max=2**32 - 1)),
+    }
+
+
 class HaierConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the user config flow."""
 
     VERSION = 1
+
+    _uss_cloud: HaierCloudClient | None = None
+    _uss_devices: dict[str, str]
+    _uss_pending: dict[str, Any] | None = None
 
     @staticmethod
     @callback
@@ -66,96 +100,214 @@ class HaierConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_show_menu(step_id="user", menu_options=["account", "uss"])
         return await self.async_step_account(user_input)
 
-    async def async_step_uss(
+    async def async_step_uss(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose how to supply the local key."""
+        return self.async_show_menu(step_id="uss", menu_options=["uss_manual", "uss_account"])
+
+    async def async_step_uss_manual(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors = {}
         if user_input is not None:
             try:
-                host = str(ipaddress.ip_address(user_input[CONF_USS_HOST].strip()))
-                device_id = (
-                    user_input[CONF_USS_DEVICE_ID].replace(":", "").replace("-", "").strip().upper()
-                )
+                config = self._uss_device_config(user_input, _normalize_device_id(user_input[CONF_USS_DEVICE_ID]))
                 key = user_input[CONF_USS_KEY].strip()
-                if not (
-                    re.fullmatch(r"[0-9A-F]{12}", device_id)
-                    and re.fullmatch(r"[0-9a-fA-F]{32}", key)
-                ):
+                if not re.fullmatch(r"[0-9a-fA-F]{32}", key):
                     raise ValueError
+            except ValueError:
+                errors["base"] = "invalid_uss"
+            else:
+                await self.async_set_unique_id(f"uss_{config[CONF_USS_DEVICE_ID]}")
+                self._abort_if_unique_id_configured()
+                try:
+                    return await self._async_finish_uss(config, key, user_input.get(CONF_USS_KEY_VERSION))
+                except (OSError, RuntimeError, ValueError):
+                    errors["base"] = "cannot_read_uss"
+        schema = vol.Schema({
+            **_uss_device_fields(),
+            vol.Required(CONF_USS_DEVICE_ID): str,
+            **_uss_key_fields(),
+        })
+        return self.async_show_form(step_id="uss_manual", data_schema=schema, errors=errors)
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Choose how to replace a rotated key."""
+        if CONF_USS_HOST not in entry_data:
+            return self.async_abort(reason="reauth_not_supported")
+        return self.async_show_menu(
+            step_id="reauth", menu_options=["reauth_confirm", "uss_account"]
+        )
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        entry = self._get_reauth_entry()
+        errors = {}
+        if user_input is not None:
+            key = user_input[CONF_USS_KEY].strip()
+            if not re.fullmatch(r"[0-9a-fA-F]{32}", key):
+                errors["base"] = "invalid_uss"
+            else:
+                try:
+                    return await self._async_finish_uss(
+                        entry.data, key, user_input.get(CONF_USS_KEY_VERSION)
+                    )
+                except (OSError, RuntimeError, ValueError):
+                    errors["base"] = "cannot_read_uss"
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema(_uss_key_fields()),
+            errors=errors,
+            description_placeholders={"name": entry.title},
+        )
+
+    async def async_step_uss_account(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors = {}
+        if user_input is not None:
+            cloud = HaierCloudClient(
+                self.hass, user_input[CONF_USERNAME], user_input[CONF_PASSWORD],
+                REGIONS["eu"],
+            )
+            try:
+                devices = await cloud.async_get_devices()
+            except CloudAuthError:
+                errors["base"] = "invalid_auth"
+            except (ClientError, OSError, RuntimeError, ValueError):
+                errors["base"] = "cannot_connect"
+            else:
+                owners_devices = {
+                    device_id: str(device.get("name") or device_id)
+                    for device in devices
+                    if re.fullmatch(
+                        r"[0-9A-F]{12}",
+                        device_id := _normalize_device_id(str(device.get("id") or "")),
+                    )
+                }
+                if self.source == SOURCE_REAUTH:
+                    config = self._get_reauth_entry().data
+                    device_id = config[CONF_USS_DEVICE_ID]
+                    if device_id not in owners_devices:
+                        errors["base"] = "uss_device_not_in_account"
+                    else:
+                        try:
+                            key, version = await cloud.async_get_local_key(device_id)
+                        except (ClientError, OSError, RuntimeError, ValueError):
+                            errors["base"] = "cannot_get_uss_key"
+                        else:
+                            try:
+                                return await self._async_finish_uss(config, key, version)
+                            except (OSError, RuntimeError, ValueError):
+                                errors["base"] = "cannot_read_uss"
+                elif owners_devices:
+                    self._uss_cloud = cloud
+                    self._uss_devices = owners_devices
+                    return await self.async_step_uss_device()
+                else:
+                    errors["base"] = "uss_no_devices"
+        return self.async_show_form(
+            step_id="uss_account",
+            data_schema=vol.Schema({
+                vol.Required(CONF_USERNAME): str,
+                vol.Required(CONF_PASSWORD): _password_selector(),
+            }),
+            errors=errors,
+        )
+
+    async def async_step_uss_device(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if self._uss_cloud is None:
+            return await self.async_step_uss_account()
+        errors = {}
+        if user_input is not None:
+            device_id = user_input[CONF_USS_DEVICE_ID]
+            try:
+                if device_id not in self._uss_devices:
+                    raise ValueError
+                config = self._uss_device_config(user_input, device_id)
             except ValueError:
                 errors["base"] = "invalid_uss"
             else:
                 await self.async_set_unique_id(f"uss_{device_id}")
                 self._abort_if_unique_id_configured()
                 try:
-                    await async_preload(self.hass)
-                    status = await async_read_uss_status(
-                        host, device_id, key, user_input.get(CONF_USS_KEY_VERSION)
-                    )
-                except (OSError, RuntimeError, ValueError):
-                    errors["base"] = "cannot_read_uss"
+                    key, version = await self._uss_cloud.async_get_local_key(device_id)
+                except (ClientError, OSError, RuntimeError, ValueError):
+                    errors["base"] = "cannot_get_uss_key"
                 else:
-                    return self.async_create_entry(
-                        title=user_input[CONF_USS_NAME],
-                        data={
-                            **user_input, CONF_USS_HOST: host,
-                            CONF_USS_DEVICE_ID: device_id, CONF_USS_KEY: key,
-                            CONF_USS_KEY_VERSION: status.key_version,
-                        },
-                    )
-        schema = vol.Schema({
-            vol.Required(CONF_USS_NAME, default="Haier SmartAir2 USS"): str,
-            vol.Required(CONF_USS_HOST): str,
-            vol.Required(CONF_USS_DEVICE_ID): str,
-            vol.Required(CONF_USS_KEY): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
-            vol.Optional(CONF_USS_KEY_VERSION): vol.All(vol.Coerce(int), vol.Range(min=1, max=2**32 - 1)),
-        })
-        return self.async_show_form(step_id="uss", data_schema=schema, errors=errors)
+                    try:
+                        result = await self._async_finish_uss(config, key, version)
+                    except (OSError, RuntimeError, ValueError):
+                        errors["base"] = "cannot_read_uss"
+                    else:
+                        self._uss_cloud = None
+                        return result
+        return self.async_show_form(
+            step_id="uss_device",
+            data_schema=vol.Schema({
+                **_uss_device_fields(),
+                vol.Required(CONF_USS_DEVICE_ID): SelectSelector(SelectSelectorConfig(
+                    options=[
+                        {"value": device_id, "label": f"{name} ({device_id})"}
+                        for device_id, name in self._uss_devices.items()
+                    ],
+                    mode=SelectSelectorMode.DROPDOWN,
+                )),
+            }),
+            errors=errors,
+        )
 
-    async def async_step_reauth(
-        self, entry_data: Mapping[str, Any]
+    @staticmethod
+    def _uss_device_config(user_input: Mapping[str, Any], device_id: str) -> dict[str, Any]:
+        if not re.fullmatch(r"[0-9A-F]{12}", device_id):
+            raise ValueError
+        return {
+            CONF_USS_NAME: user_input[CONF_USS_NAME],
+            CONF_USS_HOST: str(ipaddress.ip_address(user_input[CONF_USS_HOST].strip())),
+            CONF_USS_DEVICE_ID: device_id,
+            CONF_USS_WAN: user_input[CONF_USS_WAN],
+        }
+
+    async def _async_finish_uss(
+        self, config: Mapping[str, Any], key: str, version: int | None
     ) -> ConfigFlowResult:
-        """Start reauth; only encrypted-LAN entries have a key that can go stale."""
-        if CONF_USS_HOST not in entry_data:
-            return self.async_abort(reason="reauth_not_supported")
-        return await self.async_step_reauth_confirm()
+        await async_preload(self.hass)
+        status = await async_read_uss_status(
+            config[CONF_USS_HOST], config[CONF_USS_DEVICE_ID], key, version
+        )
+        key_data = {CONF_USS_KEY: key, CONF_USS_KEY_VERSION: status.key_version}
+        if self.source == SOURCE_REAUTH:
+            return self.async_update_reload_and_abort(self._get_reauth_entry(), data_updates=key_data)
+        self._uss_pending = {**config, **key_data}
+        return await self._async_uss_guidance(config[CONF_USS_WAN])
 
-    async def async_step_reauth_confirm(
+    async def _async_uss_guidance(
+        self, access: str, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if self._uss_pending is None:
+            return await self.async_step_uss()
+        if user_input is None:
+            return self.async_show_form(step_id=f"uss_wan_{access}", data_schema=vol.Schema({}))
+        data = self._uss_pending
+        self._uss_pending = None
+        return self.async_create_entry(title=data[CONF_USS_NAME], data=data)
+
+    async def async_step_uss_wan_blocked(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for the new local key (and its version) and verify it with a status read."""
-        entry = self._get_reauth_entry()
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            key = user_input[CONF_USS_KEY].strip()
-            version = user_input.get(CONF_USS_KEY_VERSION)
-            if not re.fullmatch(r"[0-9a-fA-F]{32}", key):
-                errors["base"] = "invalid_uss"
-            else:
-                try:
-                    await async_preload(self.hass)
-                    status = await async_read_uss_status(
-                        entry.data[CONF_USS_HOST], entry.data[CONF_USS_DEVICE_ID], key, version
-                    )
-                except (OSError, RuntimeError, ValueError):
-                    errors["base"] = "cannot_read_uss"
-                else:
-                    return self.async_update_reload_and_abort(
-                        entry,
-                        data_updates={
-                            CONF_USS_KEY: key, CONF_USS_KEY_VERSION: status.key_version,
-                        },
-                    )
-        schema = vol.Schema({
-            vol.Required(CONF_USS_KEY): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
-            vol.Optional(CONF_USS_KEY_VERSION): vol.All(vol.Coerce(int), vol.Range(min=1, max=2**32 - 1)),
-        })
-        return self.async_show_form(
-            step_id="reauth_confirm",
-            data_schema=schema,
-            errors=errors,
-            description_placeholders={"name": entry.title},
-        )
+        return await self._async_uss_guidance("blocked", user_input)
+
+    async def async_step_uss_wan_allowed(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return await self._async_uss_guidance("allowed", user_input)
+
+    async def async_step_uss_wan_unsure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return await self._async_uss_guidance("unsure", user_input)
 
     async def async_step_account(
         self, user_input: dict[str, Any] | None = None

@@ -52,8 +52,10 @@ and target temperature over the LAN after Internet access was blocked for the
 module. That read required no cloud login.
 
 On this development branch, add **Haier SmartAir2** in Home Assistant and choose
-**Encrypted LAN status (USS)**. Enter the module IP, device ID, owner key, and
-optionally the key version. Setup verifies a local status read. The separate USS
+**Encrypted LAN status (USS)**. Enter the key manually, or sign in to a European
+SmartAir2 account to fetch the key for one of its devices. Both paths ask for the
+module's LAN IP and verify a local status read. The Internet access choice
+provides guidance for setting a firewall rule and does not change networking. The separate USS
 entry reports power, room temperature, and target temperature as sensors.
 Modules with a recognized `compact12` report also get a climate entity for
 power, target temperature, HVAC mode, fan speed and vertical swing. This
@@ -78,8 +80,9 @@ Home Assistant stores the key with the config entry, so treat backups and
 configuration storage as sensitive. The entry uses LAN only.
 
 The **SmartAir2 account** setup continues to provide cloud and plaintext
-control. Use an existing credential provisioning tool to obtain the per-device
-key.
+control. When the module rotates its local key, the USS entry offers the same
+two key options again. Account credentials and the temporary token used in the
+USS flow are kept in memory during the flow and are not saved to the entry.
 
 The vendored MIT-licensed USS library comes from
 [enapt/haismart-local at 6e15b9c](https://github.com/enapt/haismart-local/tree/6e15b9c866de659661597dc1c0d8dbd74729b84b).

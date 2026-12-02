@@ -17,15 +17,6 @@
           "uss": "Encrypted LAN status (USS)"
         }
       },
-      "uss": {
-        "data": {
-          "uss_name": "Name",
-          "uss_host": "IP address",
-          "uss_device_id": "Device ID",
-          "uss_key": "Local key",
-          "uss_key_version": "Key version"
-        }
-      },
       "reauth_confirm": {
         "title": "New local key for {name}",
         "description": "The air conditioner reports a newer local key than the one saved. Enter the new key (and its version, if known); the status is read once to check it.",
@@ -33,13 +24,67 @@
           "uss_key": "Local key",
           "uss_key_version": "Key version"
         }
+      },
+      "uss_manual": {
+        "data": {
+          "uss_name": "Name",
+          "uss_host": "IP address",
+          "uss_device_id": "Device ID",
+          "uss_key": "Local key",
+          "uss_key_version": "Key version",
+          "uss_wan": "Module Internet access"
+        }
+      },
+      "uss": {
+        "menu_options": {
+          "uss_manual": "Enter the key manually",
+          "uss_account": "Get the key from a SmartAir2 account"
+        }
+      },
+      "reauth": {
+        "menu_options": {
+          "reauth_confirm": "Enter the new key",
+          "uss_account": "Get the key from a SmartAir2 account"
+        }
+      },
+      "uss_account": {
+        "title": "Get the key from a SmartAir2 account",
+        "description": "Sign in to your European SmartAir2 account. The credentials are used only during this setup.",
+        "data": {
+          "username": "E-mail",
+          "password": "Password"
+        }
+      },
+      "uss_device": {
+        "description": "Select a device from your account and enter the module's LAN IP address.",
+        "data": {
+          "uss_name": "Name",
+          "uss_host": "IP address",
+          "uss_device_id": "Device ID",
+          "uss_wan": "Module Internet access"
+        }
+      },
+      "uss_wan_blocked": {
+        "title": "Local USS setup",
+        "description": "LAN status works. Test control in Home Assistant, then block Internet access for the module. Keep TCP port 56800 reachable from Home Assistant."
+      },
+      "uss_wan_allowed": {
+        "title": "Local USS setup",
+        "description": "LAN status works. If the device changes its key, Home Assistant will ask you to fetch or enter a new one."
+      },
+      "uss_wan_unsure": {
+        "title": "Local USS setup",
+        "description": "LAN status works. You can decide later. If you block Internet access for the module, keep TCP port 56800 reachable from Home Assistant."
       }
     },
     "error": {
       "invalid_auth": "Invalid e-mail or password",
       "cannot_connect": "Cannot connect to the Haier cloud",
       "invalid_uss": "Check the IP address, device ID and key format.",
-      "cannot_read_uss": "Could not read USS status."
+      "cannot_read_uss": "Could not read USS status.",
+      "uss_device_not_in_account": "This device is not in the account.",
+      "uss_no_devices": "No SmartAir2 devices were found in this account.",
+      "cannot_get_uss_key": "The SmartAir2 gateway did not return a key."
     },
     "abort": {
       "already_configured": "This account is already configured",
@@ -53,6 +98,13 @@
         "eu": "Europe",
         "us": "USA",
         "sg": "Asia (Singapore)"
+      }
+    },
+    "uss_wan": {
+      "options": {
+        "blocked": "I will block access",
+        "allowed": "I will keep access",
+        "unsure": "I have not decided"
       }
     }
   },

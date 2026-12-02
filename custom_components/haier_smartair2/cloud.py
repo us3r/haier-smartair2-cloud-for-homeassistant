@@ -17,9 +17,11 @@ import hashlib
 import json
 import logging
 import os
+import re
 import socket
 import ssl
 import struct
+import time
 from collections.abc import Callable
 
 import paho.mqtt.client as mqtt
@@ -187,6 +189,90 @@ class HaierCloudClient:
                     )
         return out
 
+    async def async_get_local_key(self, device_id: str) -> tuple[str, int]:
+        """Get an owner-authorized device key in a short-lived gateway session."""
+        token = self._token or await self.async_login()
+        return await self._hass.async_add_executor_job(
+            self._get_local_key_blocking, device_id, token
+        )
+
+    def _get_local_key_blocking(self, device_id: str, token: str) -> tuple[str, int]:
+        port = self._master_gw_blocking()
+        username, password = _make_auth()
+        client = mqtt.Client(
+            mqtt.CallbackAPIVersion.VERSION2,
+            client_id="HA" + os.urandom(8).hex().upper(),
+            protocol=mqtt.MQTTv31,
+        )
+        client.username_pw_set(username, password)
+        client.tls_set_context(_tls_ctx())
+        topic = f"Client/{self._app_client_id}/Business"
+        sequence = str(int.from_bytes(os.urandom(4), "big"))
+        result: tuple[str, int] | None = None
+        failed = False
+
+        def on_connect(client, userdata, flags, reason, properties):
+            nonlocal failed
+            if reason.is_failure:
+                failed = True
+                return
+            code, _ = client.subscribe(f"{topic}/Down", qos=0)
+            failed = code != mqtt.MQTT_ERR_SUCCESS
+
+        def on_subscribe(client, userdata, mid, reasons, properties):
+            nonlocal failed
+            if not reasons or any(reason.is_failure for reason in reasons):
+                failed = True
+                return
+            request = json.dumps({"sn": sequence, "dev": device_id, "flag": 0}).encode()
+            payload = json.dumps({
+                "type": "devLocalkey",
+                "data": base64.b64encode(request).decode(),
+                "tokens": [token],
+            })
+            failed = client.publish(f"{topic}/Up", payload, qos=0).rc != mqtt.MQTT_ERR_SUCCESS
+
+        def on_message(client, userdata, message):
+            nonlocal result, failed
+            if message.topic != f"{topic}/Down":
+                return
+            try:
+                outer = json.loads(message.payload)
+                if outer.get("type") != "devLocalkey":
+                    return
+                reply = json.loads(base64.b64decode(outer["data"], validate=True))
+                if reply.get("sn") != sequence:
+                    return
+                key, version = reply.get("key"), reply.get("vers")
+                if (
+                    reply.get("errNo") not in (0, "0")
+                    or not isinstance(key, str)
+                    or not re.fullmatch(r"[0-9a-fA-F]{32}", key)
+                    or type(version) is not int
+                    or not 1 <= version <= 2**32 - 1
+                ):
+                    failed = True
+                    return
+                result = key, version
+            except (ValueError, KeyError, TypeError, AttributeError):
+                return
+
+        client.on_connect = on_connect
+        client.on_subscribe = on_subscribe
+        client.on_message = on_message
+        try:
+            if client.connect(self._gateway, port, keepalive=20) != mqtt.MQTT_ERR_SUCCESS:
+                raise RuntimeError("Could not connect to the key gateway")
+            deadline = time.monotonic() + 10
+            while not failed and result is None and (remaining := deadline - time.monotonic()) > 0:
+                if client.loop(timeout=min(remaining, 0.5)) != mqtt.MQTT_ERR_SUCCESS:
+                    break
+            if result is None:
+                raise RuntimeError("The gateway did not return a usable local key")
+            return result
+        finally:
+            client.disconnect()
+
     def _master_gw_blocking(self) -> int:
         j = json.dumps(
             {
@@ -206,13 +292,19 @@ class HaierCloudClient:
         with socket.create_connection((self._gateway, MASTER_GW_PORT), timeout=8) as s:
             with _tls_ctx().wrap_socket(s, server_hostname=self._gateway) as ss:
                 ss.sendall(bytes(hdr) + j)
-                data = b""
-                while len(data) < 8:
-                    data += ss.recv(4096)
-                ln = struct.unpack(">H", data[6:8])[0]
-                while len(data) < 8 + ln:
-                    data += ss.recv(4096)
-                return json.loads(data[8 : 8 + ln])["port"]
+                with ss.makefile("rb") as reader:
+                    header = reader.read(8)
+                    if len(header) != 8:
+                        raise ValueError("Incomplete gateway header")
+                    length = int.from_bytes(header[6:8], "big")
+                    data = reader.read(length)
+                    if len(data) != length:
+                        raise ValueError("Incomplete gateway response")
+                    reply = json.loads(data)
+                    port = reply.get("port") if isinstance(reply, dict) else None
+                    if type(port) is not int or not 1 <= port <= 65535:
+                        raise ValueError("Invalid MQTT gateway port")
+                    return port
 
     # ------------------------------------------------------------------- start
 

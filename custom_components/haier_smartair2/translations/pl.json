@@ -17,15 +17,6 @@
           "uss": "Szyfrowany odczyt lokalny (USS)"
         }
       },
-      "uss": {
-        "data": {
-          "uss_name": "Nazwa",
-          "uss_host": "Adres IP",
-          "uss_device_id": "ID urządzenia",
-          "uss_key": "Klucz lokalny",
-          "uss_key_version": "Wersja klucza"
-        }
-      },
       "reauth_confirm": {
         "title": "Nowy klucz lokalny: {name}",
         "description": "Klimatyzator zgłasza nowszy klucz lokalny niż zapisany. Podaj nowy klucz (i jego wersję, jeśli ją znasz); stan zostanie raz odczytany, żeby go sprawdzić.",
@@ -33,13 +24,67 @@
           "uss_key": "Klucz lokalny",
           "uss_key_version": "Wersja klucza"
         }
+      },
+      "uss_manual": {
+        "data": {
+          "uss_name": "Nazwa",
+          "uss_host": "Adres IP",
+          "uss_device_id": "ID urządzenia",
+          "uss_key": "Klucz lokalny",
+          "uss_key_version": "Wersja klucza",
+          "uss_wan": "Dostęp modułu do Internetu"
+        }
+      },
+      "uss": {
+        "menu_options": {
+          "uss_manual": "Wpisz klucz ręcznie",
+          "uss_account": "Pobierz klucz z konta SmartAir2"
+        }
+      },
+      "reauth": {
+        "menu_options": {
+          "reauth_confirm": "Wpisz nowy klucz",
+          "uss_account": "Pobierz klucz z konta SmartAir2"
+        }
+      },
+      "uss_account": {
+        "title": "Pobierz klucz z konta SmartAir2",
+        "description": "Zaloguj się do europejskiego konta SmartAir2. Użyjemy danych logowania tylko w tej konfiguracji.",
+        "data": {
+          "username": "E-mail",
+          "password": "Hasło"
+        }
+      },
+      "uss_device": {
+        "description": "Wybierz urządzenie ze swojego konta i wpisz adres IP modułu w sieci lokalnej.",
+        "data": {
+          "uss_name": "Nazwa",
+          "uss_host": "Adres IP",
+          "uss_device_id": "ID urządzenia",
+          "uss_wan": "Dostęp modułu do Internetu"
+        }
+      },
+      "uss_wan_blocked": {
+        "title": "Konfiguracja lokalnego USS",
+        "description": "Odczyt po LAN działa. Sprawdź sterowanie w Home Assistant, a następnie zablokuj Internet modułowi. Pozostaw Home Assistant dostęp do jego portu TCP 56800."
+      },
+      "uss_wan_allowed": {
+        "title": "Konfiguracja lokalnego USS",
+        "description": "Odczyt po LAN działa. Jeśli moduł zmieni klucz, Home Assistant poprosi o pobranie nowego klucza lub wpisanie go ręcznie."
+      },
+      "uss_wan_unsure": {
+        "title": "Konfiguracja lokalnego USS",
+        "description": "Odczyt po LAN działa. Możesz zdecydować później. Jeśli zablokujesz Internet modułowi, pozostaw Home Assistant dostęp do jego portu TCP 56800."
       }
     },
     "error": {
       "invalid_auth": "Błędny e-mail lub hasło",
       "cannot_connect": "Nie można połączyć z chmurą Haier",
       "invalid_uss": "Sprawdź adres IP, ID urządzenia i format klucza.",
-      "cannot_read_uss": "Nie udało się odczytać stanu USS."
+      "cannot_read_uss": "Nie udało się odczytać stanu USS.",
+      "uss_device_not_in_account": "Tego urządzenia nie ma na koncie.",
+      "uss_no_devices": "Nie znaleziono urządzeń SmartAir2 na koncie.",
+      "cannot_get_uss_key": "Brama SmartAir2 nie zwróciła klucza."
     },
     "abort": {
       "already_configured": "To konto jest już skonfigurowane",
@@ -53,6 +98,13 @@
         "eu": "Europa",
         "us": "USA",
         "sg": "Azja (Singapur)"
+      }
+    },
+    "uss_wan": {
+      "options": {
+        "blocked": "Zablokuję dostęp",
+        "allowed": "Zostawię dostęp",
+        "unsure": "Jeszcze nie wiem"
       }
     }
   },
